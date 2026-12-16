@@ -99,6 +99,12 @@ contagens, p.p. para taxas; amostra pequena não gera conclusão).
 - Clique em segundos após o envio costuma ser scanner, não humano — não
   contar como interesse sem reavaliar depois.
 
+## Galeria
+
+| | |
+|---|---|
+| ![Visão executiva do crescimento](docs/prints/visao-executiva.png) | |
+
 ## Outros cases do portfólio
 
 - [ScrumBan / NexoFlow](https://github.com/felipeadm88/scrumban) — SaaS de gestão estratégica e de processos (com código aberto neste repo)
