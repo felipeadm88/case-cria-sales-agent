@@ -103,6 +103,7 @@ contagens, p.p. para taxas; amostra pequena não gera conclusão).
 
 | | |
 |---|---|
+| ![Visão de aquisição](docs/prints/visao-aquisicao.png) | ![Leads](docs/prints/leads.png) |
 | ![Visão executiva do crescimento](docs/prints/visao-executiva.png) | |
 
 ## Outros cases do portfólio
