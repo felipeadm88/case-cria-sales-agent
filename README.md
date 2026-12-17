@@ -1,103 +1,76 @@
-# Case — Cria Sales Agent: prospecção automatizada (e governada) por IA
+# Cria Sales Agent — prospecção com IA e supervisão humana
 
-Agente de prospecção comercial da Agência Cria — parte do "Cria Growth OS"
-(CRM, aquisição, lifecycle e crescimento multicanal). Descobre e qualifica
-leads, prepara abordagens personalizadas com IA e executa outreach por
-Instagram DM em navegador real — sob uma cadeia de guards que impede o agente
-de fazer qualquer besteira cara sozinho.
+Módulo de aquisição do "Cria Growth OS" (CRM, campanhas e crescimento) da
+Agência Cria. Ele descobre e qualifica leads — psicólogos para o PsiqueFlow
+e lojas sem e-commerce para a Agência Cria — e prepara a primeira abordagem
+personalizada no Instagram, com IA, dentro de limites rígidos de risco.
 
-> **Case de portfólio.** Código proprietário privado. Este repositório
-> documenta a arquitetura, as decisões de governança e o desenho de medição.
+## O que é
 
----
+Um funil automatizado de prospecção: descoberta (Instagram e diretórios
+públicos) → qualificação por regras do negócio → inteligência de prospecção
+(ângulo, recurso do produto e objetivo da abordagem) → mensagem única gerada
+por IA → checagem de governança → envio pelo navegador real do operador.
+Hoje ele opera assistido: prepara rascunhos supervisionados e o envio, a
+resposta e o fechamento são humanos.
 
-## O problema
+## Por quê
 
-DM fria em massa no Instagram é proibida pela API oficial e arriscada no
-manual: perfil banido, mensagem genérica ignorada, lead qualificado perdido.
-O desafio não é "automatizar envio" — é automatizar **descoberta, qualificação
-e personalização** com controle de risco real: identidade correta, cadência
-humana, conteúdo relevante e supervisão onde a máquina não deve decidir.
+DM fria em massa é proibida pela API oficial do Instagram e arriscada no
+manual: perfil banido, mensagem genérica ignorada, lead bom perdido. O
+desafio não era "mandar mais mensagens", e sim automatizar descoberta,
+qualificação e personalização sem perder o controle: identidade sempre da
+marca, cadência humana, conteúdo verificável e um humano onde a máquina não
+deve decidir sozinha.
 
-## O que o agente faz
+## Como
 
-Pipeline: `DISCOVERY → QUALIFICATION → PROSPECTING INTELLIGENCE → PRIORITY →
-MESSAGE STRATEGY → copy única → GUARD → requestSend() → CHANNEL`.
+**Uma única porta de envio, com freio.** Toda mensagem passa pelas mesmas
+checagens, em ordem: identidade da marca → conversa já existente → bloqueio
+(opt-out) → duplicata → cadência (piso de 24h entre toques, no máximo 2
+follow-ups) → janela comercial → limite diário. Se qualquer checagem falha,
+não envia. Não existe caminho alternativo.
 
-- **Descoberta:** Instagram (seguidores de seeds curados) + diretórios
-  públicos, com dedupe multi-fonte (escala: milhares de perfis varridos,
-  ~1 mil leads no CRM, ~2/3 qualificados).
-- **Qualificação:** regras determinísticas por vertical (fit de ICP,
-  `QUALIFIED | POSSIBLE | DISQUALIFIED | UNKNOWN`) — nunca heurística solta de LLM.
-- **Mensagem:** 1ª DM construída com gancho real e verificável do perfil, uma
-  feature do produto e um microAsk único sem link; copy vinda de gerador único.
-- **Estado atual do produto:** modo `manual_outbound` — a automação prepara
-  rascunhos supervisionados (meta 50/dia por workspace) e o envio/resposta é
-  humano. Ou seja: o sistema foi desenhado para o envio automático, mas opera
-  com o freio de mão puxado por decisão de produto.
+**Identidade decidida em código, nunca pelo modelo.** Só a conta oficial da
+marca prospecta; perfil pessoal está bloqueado como identidade de vendas.
+Se a conta logada no navegador não for a esperada, o sistema para e não
+escreve nada.
 
-## Stack
+**A IA sugere; quem executa é o sistema.** Os modelos de IA devolvem uma
+decisão estruturada (qualificar, angle, texto) — nunca acessam o banco, o
+CRM ou o navegador diretamente. A cadeia de modelos termina em revisão
+humana, nunca em "manda ver". E há coisas que o agente nunca faz sozinho:
+ligar a automação, receber dinheiro, ativar campanha ou orçamento, criar
+desconto, mudar público-alvo ou responder thread ambígua.
 
-- **Next.js 16 + React 19** (modular monolith, TypeScript strict, Zod) · **SQLite (WAL) + Drizzle** com migrations próprias
-- **Worker Node separado** (executor único): jobs duráveis com fila, retries, locks, outbox idempotente, dead-letter e heartbeats
-- **Playwright + extensão Chrome própria** (WebSocket local, mutex por conta, perfis isolados) — a escrita no canal acontece no navegador autenticado do operador
-- **Roteamento híbrido de IA** (Luna/Terra/Sol com fallbacks) — o LLM retorna decisões; nunca toca banco, CRM ou navegador
-- **Integrações:** Google Ads (conversões idempotentes), Meta (Lead Forms, CAPI), GA4, Chatwoot opcional
-- **Schedulers** no Windows Task Scheduler (loop de prospecção, discovery, follow-ups D3/D7)
-- **Vitest + Playwright** (E2E), dry-runs de campanha
+**Mensagem com gancho real.** A primeira DM usa um fato verificável do perfil
+do lead, apresenta um recurso do produto que combina com ele e faz um único
+pedido pequeno, sem link. Nada de elogio inventado ou lista de features.
 
-## Decisões técnicas (e por que existem)
+**Experimento com critério.** Variantes de texto/ângulo são persistidas por
+lead; sem amostra suficiente, o resultado sai como tendência — nunca como
+"vencedor" estatístico.
 
-1. **Porta única de envio `requestSend`, fail-closed.** Toda mensagem passa,
-   em ordem: identidade → lock de conversa → estado → DNC/bloqueio →
-   idempotência → cooldown/cadência (piso 24h entre toques, máx. 2 follow-ups)
-   → janela comercial → duplicata (exata e semântica) → rate limit →
-   revalidação antes do clique. Não existe "outro caminho" para enviar.
+## Com o que
 
-2. **Identidade de vendas BRAND-ONLY, decidida em código.** Só a identidade
-   oficial da marca envia; perfil pessoal é bloqueado em hard; o LLM nunca
-   escolhe a identidade (se sugerir, a sugestão é ignorada); conta logada
-   diferente da esperada → `INSTAGRAM_ACCOUNT_MISMATCH`, zero escrita.
+- **Web:** Next.js 16 + React 19 + TypeScript + Zod (monólito modular)
+- **Dados e execução:** SQLite (WAL) + Drizzle; Worker Node com jobs duráveis (fila, retries, locks, log de auditoria)
+- **Canal:** Playwright + extensão Chrome própria — a escrita acontece no navegador autenticado do operador, com perfil isolado por conta
+- **IA:** cadeia de modelos com fallback (decisão estruturada, sem acesso a dados/canais)
+- **Integrações:** Google Ads, Meta (Lead Forms/CAPI), Google Analytics, Chatwoot opcional
+- **Qualidade:** Vitest + Playwright (E2E) e dry-runs de campanha
 
-3. **Limites anti-detecção como regra de produto.** Teto diário por workspace,
-   1º toque novo a cada 45 min, nunca envio em lote, janela comercial com fim
-   de semana reduzido e orçamento de chamadas por minuto com cooldown
-   progressivo em 429.
+## Resultado
 
-4. **IA decide, mas não executa.** O provider de IA devolve uma decisão; quem
-   persiste, audita e executa é o Worker determinístico. Cadeia de fallback de
-   modelos termina em `HUMAN_REVIEW_REQUIRED` — nunca em "manda ver".
-
-5. **Riscos como source of truth versionada.** Uma matriz de riscos com IDs
-   imutáveis (#3–#113) descreve cada modo de falha (identidade, conteúdo,
-   cadência, browser safety, privacidade) e é auditada em runtime — a decisão
-   do guard vira log estruturado, não memória de conversa.
-
-6. **O agente nunca pode, sozinho:** ligar o motor (ato humano), receber
-   dinheiro, ativar campanha ou orçamento, criar desconto, expandir ICP, mudar
-   identidade/oferta/política DNC ou responder thread ambígua. Takeover humano
-   bloqueia novas ações do agente no caso.
-
-7. **Experimentação com disciplina estatística.** Variantes persistentes por
-   lead (copy/ângulo/timing); com amostra mínima não atingida, o resultado sai
-   como `TREND`, nunca `WINNER`.
-
-## Como é medido
-
-Funil padronizado pós-execução: `DISCOVERED → QUALIFIED → CONTACTED → REPLIES
-→ POSITIVE_REPLIES → LINKS_SENT → CLICKS → REGISTRATIONS`, com taxas por
-fonte, por cópia e por variante de experimento, atribuição
-envio → cadastro → trial → assinatura, telemetria estruturada de cada decisão
-de guard e dashboards executivos com regras explícitas de comparativo (% para
-contagens, p.p. para taxas; amostra pequena não gera conclusão).
-
-## Aprendizados documentados
-
-- No 1º toque, dizer o que a plataforma faz converte melhor que puxar assunto;
-  recurso casado com o perfil do lead vale mais que lista de features.
-- CTA direto ("link para testar") > CTA genérico.
-- Clique em segundos após o envio costuma ser scanner, não humano — não
-  contar como interesse sem reavaliar depois.
+Operação documentada em escala inicial: milhares de perfis varridos em
+diretórios públicos, cerca de mil leads no CRM e aproximadamente dois terços
+qualificados. O uso é acompanhado pelo funil completo — descoberta →
+qualificação → abordagem → resposta → cadastro — com medição de uso e
+engajamento por coorte/origem, taxas por variante de experimento e
+atribuição envio → cadastro → trial → assinatura. Taxas finais de conversão
+não são divulgadas neste case. Aprendizado registrado do primeiro lote: no
+primeiro toque, dizer o que a plataforma faz converte melhor que "puxar
+assunto", e clique em segundos após o envio costuma ser scanner, não humano.
 
 ## Galeria
 
